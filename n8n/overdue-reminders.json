@@ -1,0 +1,216 @@
+{
+    "name": "LendLoop — Overdue Reminders",
+    "nodes": [
+        {
+            "parameters": {
+                "rule": {
+                    "interval": [
+                        {
+                            "field": "cronExpression",
+                            "expression": "0 9 * * *"
+                        }
+                    ]
+                }
+            },
+            "id": "schedule-1",
+            "name": "Daily 09:00",
+            "type": "n8n-nodes-base.scheduleTrigger",
+            "typeVersion": 1.2,
+            "position": [
+                240,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "const crypto = require('crypto');\nconst secret = $env.CONVEX_HMAC_SECRET;\nconst baseUrl = $env.CONVEX_SITE_URL;\nif (!secret || !baseUrl) throw new Error('Missing CONVEX_HMAC_SECRET or CONVEX_SITE_URL');\n\nconst body = 'GET:/overdueLoans';\nconst sig = crypto.createHmac('sha256', secret).update(body).digest('hex');\n\nreturn {\n  url: `${baseUrl}/overdueLoans`,\n  signature: sig\n};"
+            },
+            "id": "sign-get-1",
+            "name": "Sign GET Request",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                460,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "url": "={{ $json.url }}",
+                "options": {
+                    "response": {
+                        "response": {
+                            "responseFormat": "json"
+                        }
+                    }
+                },
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "X-Signature",
+                            "value": "={{ $json.signature }}"
+                        }
+                    ]
+                }
+            },
+            "id": "http-get-1",
+            "name": "Fetch Overdue Loans",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.2,
+            "position": [
+                680,
+                300
+            ],
+            "retryOnFail": true,
+            "maxTries": 3,
+            "waitBetweenTries": 5000
+        },
+        {
+            "parameters": {
+                "fieldToSplitOut": "",
+                "options": {}
+            },
+            "id": "split-1",
+            "name": "Split Loans",
+            "type": "n8n-nodes-base.splitOut",
+            "typeVersion": 1,
+            "position": [
+                900,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Mock reminder — logged. Replace with Send Email/Slack node in prod.\nreturn {\n  reminderSent: true,\n  loanId: $json._id,\n  message: `Overdue reminder sent for ${$json.toolName || 'tool'} (due ${$json.endDate})`\n};"
+            },
+            "id": "remind-1",
+            "name": "Send Reminder (mock)",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                1120,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "const crypto = require('crypto');\nconst secret = $env.CONVEX_HMAC_SECRET;\nconst baseUrl = $env.CONVEX_SITE_URL;\nconst loanId = $json.loanId;\nconst dateISO = new Date().toISOString().slice(0, 10);\nconst idempotencyKey = `${loanId}:${dateISO}`;\n\nconst payload = JSON.stringify({\n  loanId,\n  idempotencyKey,\n  message: $json.message\n});\nconst sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');\n\nreturn {\n  url: `${baseUrl}/logReminder`,\n  payload,\n  signature: sig\n};"
+            },
+            "id": "sign-post-1",
+            "name": "Sign Write-back",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                1340,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "={{ $json.url }}",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "X-Signature",
+                            "value": "={{ $json.signature }}"
+                        },
+                        {
+                            "name": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "specifyBody": "raw",
+                "rawContentType": "application/json",
+                "body": "={{ $json.payload }}",
+                "options": {}
+            },
+            "id": "http-post-1",
+            "name": "Write Back to Convex",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.2,
+            "position": [
+                1560,
+                300
+            ],
+            "retryOnFail": true,
+            "maxTries": 3,
+            "waitBetweenTries": 5000
+        }
+    ],
+    "connections": {
+        "Daily 09:00": {
+            "main": [
+                [
+                    {
+                        "node": "Sign GET Request",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Sign GET Request": {
+            "main": [
+                [
+                    {
+                        "node": "Fetch Overdue Loans",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Fetch Overdue Loans": {
+            "main": [
+                [
+                    {
+                        "node": "Split Loans",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Split Loans": {
+            "main": [
+                [
+                    {
+                        "node": "Send Reminder (mock)",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Send Reminder (mock)": {
+            "main": [
+                [
+                    {
+                        "node": "Sign Write-back",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Sign Write-back": {
+            "main": [
+                [
+                    {
+                        "node": "Write Back to Convex",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "settings": {
+        "errorWorkflow": "error-handler"
+    }
+}

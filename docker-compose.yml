@@ -1,0 +1,21 @@
+version: "3.8"
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=UTC
+      - N8N_LOG_LEVEL=info
+      - N8N_HMAC_SECRET=dev-hmac-secret-change-me-in-prod
+      - CONVEX_HMAC_SECRET=dev-convex-hmac-change-me-in-prod
+      - CONVEX_SITE_URL=http://host.docker.internal:3210
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  n8n_data:

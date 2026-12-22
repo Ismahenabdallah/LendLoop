@@ -1,0 +1,67 @@
+{
+    "name": "LendLoop — Error Handler",
+    "nodes": [
+        {
+            "parameters": {},
+            "id": "error-trigger-1",
+            "name": "Error Trigger",
+            "type": "n8n-nodes-base.errorTrigger",
+            "typeVersion": 1,
+            "position": [
+                240,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "return {\n  alert: 'WORKFLOW FAILED',\n  workflow: $json.workflow?.name || 'unknown',\n  executionId: $json.execution?.id,\n  error: $json.execution?.error?.message,\n  failedAt: new Date().toISOString()\n};"
+            },
+            "id": "format-error-1",
+            "name": "Format Error",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                460,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Visible error log — replace with Slack/Email alert in prod.\nconsole.error('N8N ERROR:', JSON.stringify($json));\nreturn $json;"
+            },
+            "id": "log-error-1",
+            "name": "Log Visible Error",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                680,
+                300
+            ]
+        }
+    ],
+    "connections": {
+        "Error Trigger": {
+            "main": [
+                [
+                    {
+                        "node": "Format Error",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Format Error": {
+            "main": [
+                [
+                    {
+                        "node": "Log Visible Error",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "settings": {}
+}

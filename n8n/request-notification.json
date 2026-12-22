@@ -1,0 +1,175 @@
+{
+    "name": "LendLoop — Request Notification",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "lendloop-request",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "webhook-1",
+            "name": "Webhook",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 2,
+            "position": [
+                240,
+                300
+            ],
+            "webhookId": "lendloop-request"
+        },
+        {
+            "parameters": {
+                "jsCode": "const crypto = require('crypto');\n\n// Secret comes from n8n env / credentials — never hardcoded\nconst secret = $env.N8N_HMAC_SECRET;\nif (!secret) throw new Error('N8N_HMAC_SECRET not set');\n\nconst rawBody = JSON.stringify($json.body);\nconst signature = $json.headers['x-signature'] || '';\n\nconst expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');\n\n// timing-safe comparison\nconst a = Buffer.from(signature);\nconst b = Buffer.from(expected);\nif (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {\n  throw new Error('Invalid HMAC signature');\n}\n\nreturn $json.body;"
+            },
+            "id": "verify-hmac-1",
+            "name": "Verify HMAC",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                460,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "options": {
+                        "caseSensitive": true,
+                        "leftValue": "",
+                        "typeValidation": "strict"
+                    },
+                    "conditions": [
+                        {
+                            "id": "cond-1",
+                            "leftValue": "={{ $json.event }}",
+                            "rightValue": "request_created",
+                            "operator": {
+                                "type": "string",
+                                "operation": "equals"
+                            }
+                        }
+                    ],
+                    "combinator": "and"
+                },
+                "options": {}
+            },
+            "id": "if-1",
+            "name": "Is request_created?",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 2,
+            "position": [
+                680,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Mock notification — logged to n8n execution log.\n// In production: replace with Send Email / Slack / Discord node.\nreturn {\n  notified: true,\n  channel: 'mock',\n  to: $json.ownerEmail,\n  subject: `New borrow request for ${$json.toolName}`,\n  body: `${$json.borrowerName} wants to borrow ${$json.toolName} from ${$json.startDate} to ${$json.endDate}.`,\n  requestId: $json.requestId\n};"
+            },
+            "id": "notify-1",
+            "name": "Send Notification (mock)",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                900,
+                240
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Status change notification (approved / declined / returned / overdue)\nreturn {\n  notified: true,\n  channel: 'mock',\n  to: $json.borrowerEmail,\n  subject: `Request ${$json.status} for ${$json.toolName}`,\n  body: `Your request for ${$json.toolName} is now ${$json.status}.`,\n  requestId: $json.requestId\n};"
+            },
+            "id": "notify-2",
+            "name": "Send Status Notification (mock)",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                900,
+                380
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={{ { ok: true } }}",
+                "options": {}
+            },
+            "id": "respond-1",
+            "name": "Respond OK",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                1140,
+                300
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook": {
+            "main": [
+                [
+                    {
+                        "node": "Verify HMAC",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Verify HMAC": {
+            "main": [
+                [
+                    {
+                        "node": "Is request_created?",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Is request_created?": {
+            "main": [
+                [
+                    {
+                        "node": "Send Notification (mock)",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Send Status Notification (mock)",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Send Notification (mock)": {
+            "main": [
+                [
+                    {
+                        "node": "Respond OK",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Send Status Notification (mock)": {
+            "main": [
+                [
+                    {
+                        "node": "Respond OK",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "settings": {
+        "errorWorkflow": "error-handler"
+    }
+}
